@@ -1,0 +1,301 @@
+// ==================== FUNCIONES AUXILIARES ====================
+
+// Limpia todas las celdas del formulario
+function limpiarFormulario(form: ExcelScript.Worksheet) {
+    const celdas = [
+        "B4", "B6", "B8", "B10", "B12",  "B16",
+        "D4", "D6", "D8", "D10", "D12", "D14",
+        "F4", "F6", "F8", "F10", "F12", "F14", "F16", "I11"
+    ];
+
+    celdas.forEach(celda => {
+        form.getRange(celda).clear(ExcelScript.ClearApplyTo.contents);
+    });
+
+    mostrarMensaje(form, "Formulario limpio", 14);
+}
+function mostrarMensaje(
+    f: ExcelScript.Worksheet,
+    mensaje: string,
+    size: number = 14
+) {
+    const celda = f.getRange("I11");
+
+    celda.setValue(mensaje);
+    celda.getFormat().getFont().setSize(size);
+    celda.getFormat().getFont().setBold(true);
+}
+
+// ==================== FUNCIÓN MAIN ====================
+function main(workbook: ExcelScript.Workbook) {
+    const form = workbook.getWorksheet("Formulario alumnos en práctica");
+
+    // Llamamos a la función para limpiar el formulario
+    limpiarFormulario(form);
+}
+function main(workbook: ExcelScript.Workbook) {
+
+  const f = workbook.getWorksheet("Formulario alumnos en práctica");
+  const bd = workbook.getWorksheet("Datos alumnos en práctica");
+
+  limpiarMensaje(f);
+
+  // ==========================
+  // LEER FORMULARIO
+  // ==========================
+  const estudiante = f.getRange("B4").getText().trim();
+  const rutInput = f.getRange("B6").getText().trim();
+
+  // Validar que haya al menos nombre o RUT
+  if (estudiante === "" && rutInput === "") {
+    mostrarMensaje(f, "⚠️ Ingrese Nombre o RUT.",14);
+    return;
+  }
+
+  // ==========================
+  // VALIDAR RUT
+  // ==========================
+  if (rutInput !== "" && !validarRut(rutInput)) {
+    mostrarMensaje(f, "❌ RUT inválido.", 14);
+    return;
+  }
+
+
+  const rut = formatearRut(rutInput);
+
+  // ==========================
+  // VALIDAR REPETICIÓN (máx 2)
+  // ==========================
+  if (contarRut(bd, rut) >= 2) {
+    mostrarMensaje(f, "⚠️ El alumno ya tiene 2 prácticas registradas.",14);
+    return;
+  }
+
+  // ==========================
+  // LEER HORAS DESDE FÓRMULA
+  // ==========================
+  const horas = f.getRange("B14").getText().trim(); 
+  if (horas == ""){
+  mostrarMensaje(f, "⚠️ Seleccione Plan y Tipo de práctica.",14);
+  return;
+}
+
+  // ==========================
+  // CREAR FILA
+  // ==========================
+  const fila = [
+    estudiante,
+    rut,
+    f.getRange("B8").getText(),
+    f.getRange("B10").getText(),
+    f.getRange("B12").getText(),
+    horas,
+    f.getRange("B16").getText(),
+
+    f.getRange("D4").getText(),
+    f.getRange("D6").getText(),
+    f.getRange("D8").getText(),
+    formatearFecha(f.getRange("D10").getValue()),
+    formatearFecha(f.getRange("D12").getValue()),
+    formatearFecha(f.getRange("D14").getValue()),
+
+    formatearFecha(f.getRange("F4").getValue()),
+    formatearFecha(f.getRange("F6").getValue()),
+    formatearFecha(f.getRange("F8").getValue()),
+    formatearFecha(f.getRange("F10").getValue()),
+    formatearFecha(f.getRange("F12").getValue()),
+
+    f.getRange("F14").getText(),
+    f.getRange("F16").getText()
+  ];
+
+  // ==========================
+  // BUSCAR LA PRIMERA FILA VACÍA DESDE LA FILA 5
+  // ==========================
+  const columnaA = bd.getRange("A5:A10485").getValues();
+//limite real de excel online
+  let filaDestino = 5;
+  for (let i = 0; i < columnaA.length; i++) {
+    if (columnaA[i][0] === "" || columnaA[i][0] === null) {
+      filaDestino = i + 5;
+      break;
+    }
+  }
+  // ==========================
+  // GUARDAR FILA
+  // ==========================
+  bd.getRangeByIndexes(filaDestino - 1, 0, 1, fila.length).setValues([fila]);
+  mostrarMensaje(f, "✅ Alumno agregado correctamente",14);
+  limpiarFormulario(f);
+}
+
+//
+// ==========================
+// FUNCIONES AUXILIARES
+// ==========================
+//
+
+function validarRut(rut: string): boolean {
+  rut = rut.toUpperCase().replace(/[^0-9K]/g, "");
+  if (rut.length < 2) return false;
+
+  const cuerpo = rut.slice(0, -1);
+  const dv = rut.slice(-1);
+
+  let suma = 0;
+  let multiplo = 2;
+
+  for (let i = cuerpo.length - 1; i >= 0; i--) {
+    suma += Number(cuerpo[i]) * multiplo;
+    multiplo = multiplo < 7 ? multiplo + 1 : 2;
+  }
+
+  const resto = 11 - (suma % 11);
+  const dvEsperado = resto === 11 ? "0" : resto === 10 ? "K" : resto.toString();
+
+  return dv === dvEsperado;
+}
+
+function formatearRut(rut: string): string {
+  rut = rut.toUpperCase().replace(/[^0-9K]/g, "");
+  const cuerpo = rut.slice(0, -1);
+  const dv = rut.slice(-1);
+  return cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "-" + dv;
+}
+
+function formatearFecha(valor: unknown): string {
+  if (!valor) return "";
+  const fecha = new Date(valor as string);
+  if (isNaN(fecha.getTime())) return "";
+  return `${fecha.getDate().toString().padStart(2, "0")}/${(fecha.getMonth() + 1)
+    .toString()
+    .padStart(2, "0")}/${fecha.getFullYear()}`;
+}
+
+function contarRut(bd: ExcelScript.Worksheet, rut: string): number {
+  const datos = bd.getUsedRange()?.getValues() ?? [];
+  let contador = 0;
+
+    for (let i = 1; i < datos.length; i++) {
+    if (limpiarRut(datos[i][1]) === limpiarRut(rut)) {
+      contador++;
+    }
+  }
+  return contador;
+}
+
+function limpiarRut(rut: unknown): string {
+  return String(rut).toUpperCase().replace(/[^0-9K]/g, "");
+}
+
+function limpiarFormulario(f: ExcelScript.Worksheet) {
+  const celdas = [
+    "B4","B6","B8","B10","B12","B16",
+    "D4","D6","D8","D10","D12","D14",
+    "F4","F6","F8","F10","F12","F14","F16"
+  ];
+  celdas.forEach(c => f.getRange(c).clear(ExcelScript.ClearApplyTo.contents));
+}
+
+  function mostrarMensaje(
+    f: ExcelScript.Worksheet,
+    mensaje: string,
+    size: number = 14
+  ) {
+    const celda = f.getRange("I11");
+
+    celda.setValue(mensaje);
+
+    celda.getFormat().getFont().setSize(size);
+    celda.getFormat().getFont().setBold(true);
+
+    // Opcional: color según tipo de mensaje
+    if (mensaje.startsWith("⚠️")) {
+      celda.getFormat().getFont().setColor("#d97706"); // naranja
+    } else if (mensaje.startsWith("❌")) {
+      celda.getFormat().getFont().setColor("#dc2626"); // rojo
+    } else if (mensaje.startsWith("✅")) {
+      celda.getFormat().getFont().setColor("#16a34a"); // verde
+    } else {
+      celda.getFormat().getFont().setColor("#000000");
+    }
+  }
+  function limpiarMensaje(f: ExcelScript.Worksheet) {
+    const celda = f.getRange("I11");
+    celda.clear();
+  }
+
+
+function main(workbook: ExcelScript.Workbook) {
+    const form = workbook.getWorksheet("Formulario alumnos en práctica");
+    const bd = workbook.getWorksheet("Datos alumnos en práctica");
+
+    /*const confirmacion = form.getRange("I12").getText().toUpperCase().trim();
+    if (confirmacion !== "SI") {
+        mostrarMensaje(form, "⚠️ Escriba SI en la celda I12 para confirmar eliminación", 14);
+        return;
+    }*/
+
+    const rutBusqueda = limpiarRut(form.getRange("B6").getText());
+    const nombreBusqueda = normalizarTexto(form.getRange("B4").getText());
+
+    const rango = bd.getUsedRange();
+    if (!rango) {
+        mostrarMensaje(form, "No hay alumnos en la base de datos", 14);
+        return;
+    }
+
+    const valores = rango.getValues();
+    const columnas = rango.getColumnCount();
+
+    for (let i = 1; i < valores.length; i++) {
+        const fila = valores[i] as (string | number)[];
+        const rutTabla = limpiarRut(String(fila[1] ?? ""));
+        const nombreTabla = normalizarTexto(String(fila[0] ?? ""));
+
+        if (
+            (rutBusqueda && rutTabla === rutBusqueda) ||
+            (!rutBusqueda && nombreBusqueda && nombreTabla.includes(nombreBusqueda))
+        ) {
+            bd.getRangeByIndexes(i, 0, 1, columnas)
+                .delete(ExcelScript.DeleteShiftDirection.up);
+
+            limpiarFormulario(form);
+            form.getRange("I12").clear();
+            mostrarMensaje(form, "✅ Alumno eliminado correctamente", 14);
+            return;
+        }
+    }
+
+    mostrarMensaje(form, "Alumno no encontrado", 14);
+}
+
+function mostrarMensaje(
+    hoja: ExcelScript.Worksheet,
+    mensaje: string,
+    size: number = 14
+) {
+    const celda = hoja.getRange("I11");
+    celda.setValue(mensaje);
+    celda.getFormat().getFont().setSize(size);
+    celda.getFormat().getFont().setBold(true);
+}
+
+function limpiarFormulario(form: ExcelScript.Worksheet) {
+    const celdas = [
+        "B4", "B6", "B8", "B10", "B12", "B16",
+        "D4", "D6", "D8", "D10", "D12", "D14",
+        "F4", "F6", "F8", "F10", "F12", "F14", "F16"
+    ];
+    celdas.forEach(c => form.getRange(c).clear(ExcelScript.ClearApplyTo.contents));
+}
+
+function limpiarRut(rut: string): string {
+    return rut ? rut.toUpperCase().replace(/[^0-9K]/g, "") : "";
+}
+
+function normalizarTexto(texto: string): string {
+    return texto
+        ? texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim()
+        : "";
+}
